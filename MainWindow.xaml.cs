@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -8,6 +9,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using Forms = System.Windows.Forms;
 
 namespace MiraLibre;
 
@@ -23,7 +25,10 @@ public partial class MainWindow : Window
     private bool isRefreshing;
     private bool isDirty;
     private bool hasHotkey;
+    private bool isExitRequested;
     private HwndSource? source;
+    private Forms.NotifyIcon? trayIcon;
+    private System.Drawing.Icon? trayImage;
 
     public MainWindow()
     {
@@ -50,6 +55,58 @@ public partial class MainWindow : Window
         hasHotkey = NativeOverlay.RegisterToggle(source.Handle);
         if (!hasHotkey)
             HotkeyLabel.Text = "Ctrl + Alt + F8 está ocupado. Usa el botón de pausa.";
+
+        CreateTrayIcon();
+    }
+
+    private void CreateTrayIcon()
+    {
+        if (Environment.ProcessPath is string executable)
+            trayImage = System.Drawing.Icon.ExtractAssociatedIcon(executable);
+
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Abrir Mira Libre", null, (_, _) => RestoreFromTray());
+        menu.Items.Add("Salir", null, (_, _) =>
+        {
+            isExitRequested = true;
+            Close();
+        });
+
+        trayIcon = new Forms.NotifyIcon
+        {
+            Icon = trayImage ?? System.Drawing.SystemIcons.Application,
+            Text = "Mira Libre",
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+        trayIcon.MouseDoubleClick += (_, e) =>
+        {
+            if (e.Button == Forms.MouseButtons.Left)
+                RestoreFromTray();
+        };
+    }
+
+    private void RestoreFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+
+        Activate();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (isExitRequested || trayIcon is null)
+            return;
+
+        e.Cancel = true;
+        Dispatcher.BeginInvoke(() =>
+        {
+            Hide();
+            SaveProfiles();
+        });
     }
 
     protected override void OnClosed(EventArgs e)
@@ -64,6 +121,10 @@ public partial class MainWindow : Window
         }
 
         overlay.Dispose();
+        var menu = trayIcon?.ContextMenuStrip;
+        trayIcon?.Dispose();
+        menu?.Dispose();
+        trayImage?.Dispose();
         base.OnClosed(e);
     }
 

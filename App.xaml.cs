@@ -12,7 +12,7 @@ public partial class App : Application
         instance = new Mutex(true, @"Local\MiraLibre-Desktop", out bool isFirst);
         if (!isFirst)
         {
-            MessageBox.Show("Mira Libre ya está abierta.", "Mira Libre");
+            MessageBox.Show("Mira Libre ya está abierta. Puedes abrirla desde el icono junto al reloj.", "Mira Libre");
             Shutdown();
             return;
         }

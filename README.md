@@ -1,4 +1,4 @@
-# Mira Libre 1.0.0
+# Mira Libre 1.0.1
 
 Editor de miras con perfiles por juego y superposición para Windows 11 x64.
 
@@ -11,6 +11,7 @@ Editor de miras con perfiles por juego y superposición para Windows 11 x64.
 3. Pega un código de Valorant y pulsa **Importar código**. También puedes partir de Compacta, Punto o Amplia y cambiar color, contorno, punto y líneas.
 4. En **Posición**, ajusta escala, opacidad y desplazamiento en píxeles. **Probar en escritorio** muestra la mira durante ocho segundos.
 5. Marca **Mostrar en este juego** y abre el juego en modo ventana o ventana sin bordes. La mira aparece al enfocar el ejecutable del perfil. **Ctrl + Alt + F8** alterna la pausa mientras Mira Libre está abierta.
+6. Pulsa la **X** para dejar Mira Libre funcionando en segundo plano. Haz doble clic en su icono junto al reloj para volver a abrirla o elige **Salir** en el menú del icono para cerrar la aplicación.
 
 Los perfiles se guardan en `%LOCALAPPDATA%\MiraLibre\perfiles.json`.
 
