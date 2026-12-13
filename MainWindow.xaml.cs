@@ -79,7 +79,7 @@ public partial class MainWindow : Window
             ContextMenuStrip = menu,
             Visible = true
         };
-        trayIcon.MouseDoubleClick += (_, e) =>
+        trayIcon.MouseClick += (_, e) =>
         {
             if (e.Button == Forms.MouseButtons.Left)
                 RestoreFromTray();
