@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private readonly OverlayController overlay;
     private GameProfile? current;
     private bool isRefreshing;
+    private bool isReadingStartup;
     private bool isDirty;
     private bool hasHotkey;
     private bool isExitRequested;
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
         ProfileList.SelectedItem = games.FirstOrDefault(profile => profile.Id == settings.SelectedId)
             ?? games.FirstOrDefault();
         ReadProfile();
+        RefreshStartupOption();
         if (message.Length > 0)
             SetFeedback(message, true);
     }
@@ -49,7 +51,7 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        source = (HwndSource)PresentationSource.FromVisual(this);
+        source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
         source.AddHook(HandleMessage);
         NativeOverlay.UseDarkTitleBar(source.Handle);
         hasHotkey = NativeOverlay.RegisterToggle(source.Handle);
@@ -57,6 +59,43 @@ public partial class MainWindow : Window
             HotkeyLabel.Text = "Ctrl + Alt + F8 está ocupado. Usa el botón de pausa.";
 
         CreateTrayIcon();
+    }
+
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        RefreshStartupOption();
+    }
+
+    private void RefreshStartupOption()
+    {
+        isReadingStartup = true;
+        try
+        {
+            StartupBox.IsEnabled = WindowsStartup.TryGetEnabled(out bool isEnabled);
+            StartupBox.IsChecked = isEnabled;
+        }
+        finally
+        {
+            isReadingStartup = false;
+        }
+    }
+
+    private void Startup_Changed(object sender, RoutedEventArgs e)
+    {
+        if (isReadingStartup)
+            return;
+
+        bool isEnabled = StartupBox.IsChecked == true;
+        if (!WindowsStartup.TrySetEnabled(isEnabled, out string message))
+        {
+            RefreshStartupOption();
+            SetFeedback(message, true);
+            return;
+        }
+
+        SetFeedback(isEnabled ? "Mira Libre se iniciará en segundo plano con Windows."
+            : "Inicio con Windows desactivado.");
     }
 
     private void CreateTrayIcon()

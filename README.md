@@ -1,4 +1,4 @@
-# Mira Libre 1.0.1
+# Mira Libre 1.0.2
 
 Editor de miras con perfiles por juego y superposición para Windows 11 x64.
 
@@ -12,6 +12,7 @@ Editor de miras con perfiles por juego y superposición para Windows 11 x64.
 4. En **Posición**, ajusta escala, opacidad y desplazamiento en píxeles. **Probar en escritorio** muestra la mira durante ocho segundos.
 5. Marca **Mostrar en este juego** y abre el juego en modo ventana o ventana sin bordes. La mira aparece al enfocar el ejecutable del perfil. **Ctrl + Alt + F8** alterna la pausa mientras Mira Libre está abierta.
 6. Pulsa la **X** para dejar Mira Libre funcionando en segundo plano. Haz clic en su icono junto al reloj para volver a abrirla o elige **Salir** en el menú del icono para cerrar la aplicación.
+7. Marca **Iniciar con Windows** para que Mira Libre aparezca solo en la bandeja al entrar en tu sesión. Si mueves el ejecutable a otra carpeta, desmarca la opción y vuelve a marcarla desde esa copia.
 
 Los perfiles se guardan en `%LOCALAPPDATA%\MiraLibre\perfiles.json`.
 

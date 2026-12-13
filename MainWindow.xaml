@@ -269,8 +269,12 @@
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom">
                         <Button Content="+ Agregar juego" Click="AddProfile_Click"/>
+                        <CheckBox x:Name="StartupBox" Content="Iniciar con Windows"
+                                  Checked="Startup_Changed" Unchecked="Startup_Changed"
+                                  ToolTip="Inicia Mira Libre en segundo plano al entrar en Windows."
+                                  Margin="0,12,0,0"/>
                         <TextBlock x:Name="HotkeyLabel" Text="Ctrl + Alt + F8 · Pausar / reanudar"
-                                   Style="{StaticResource Caption}" Margin="0,14,0,1"/>
+                                   Style="{StaticResource Caption}" Margin="0,8,0,1"/>
                     </StackPanel>
                     <ListBox x:Name="ProfileList" SelectionChanged="ProfileList_SelectionChanged"
                              Background="Transparent" BorderThickness="0" Margin="0,0,0,7"
