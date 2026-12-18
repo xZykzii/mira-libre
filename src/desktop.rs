@@ -258,7 +258,7 @@ impl Native {
         {
             let remaining = (test.until - now).as_secs_f32().ceil();
             let label = format!("Prueba en escritorio · {remaining:.0} s");
-            return (self.render(profile, test.center, label), true);
+            return (self.render(profile, test.center, null_mut(), label), true);
         }
         state.test = None;
 
@@ -281,7 +281,12 @@ impl Native {
             && let Some(center) = client_center(owner.0)
         {
             return (
-                self.render(profile, center, format!("En pantalla · {}", profile.name)),
+                self.render(
+                    profile,
+                    center,
+                    owner.0,
+                    format!("En pantalla · {}", profile.name),
+                ),
                 false,
             );
         }
@@ -293,8 +298,14 @@ impl Native {
         label.into()
     }
 
-    fn render(&mut self, profile: &Profile, center: [i32; 2], label: String) -> String {
-        match self.overlay.show(profile, center) {
+    fn render(
+        &mut self,
+        profile: &Profile,
+        center: [i32; 2],
+        target: HWND,
+        label: String,
+    ) -> String {
+        match self.overlay.show(profile, center, target) {
             Ok(()) => {
                 self.has_render_error = false;
                 label

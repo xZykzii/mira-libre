@@ -1,6 +1,7 @@
 use std::io;
 use std::mem::size_of;
 use std::ptr::null_mut;
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
 
@@ -18,6 +19,8 @@ pub const PREVIEW_HEIGHT: usize = 226;
 const PREVIEW_ZOOM: f64 = 5.0;
 const PREVIEW_MARGIN: f64 = 0.44;
 const BYTE_MAX: f64 = u8::MAX as f64;
+const Z_ORDER_CHECK_INTERVAL: Duration = Duration::from_secs(1);
+const Z_ORDER_WINDOW_LIMIT: usize = 1024;
 
 #[derive(Clone, Copy)]
 struct Area {
@@ -219,6 +222,8 @@ pub struct Overlay {
     bits: *mut u32,
     center: Option<[i32; 2]>,
     last_visual: Option<Profile>,
+    next_order_check: Instant,
+    last_target: HWND,
 }
 
 impl Overlay {
@@ -239,6 +244,8 @@ impl Overlay {
             bits: null_mut(),
             center: None,
             last_visual: None,
+            next_order_check: Instant::now(),
+            last_target: null_mut(),
         };
         overlay.allocate()?;
         Ok(overlay)
@@ -278,7 +285,7 @@ impl Overlay {
         Ok(())
     }
 
-    pub fn show(&mut self, profile: &Profile, [x, y]: [i32; 2]) -> io::Result<()> {
+    pub fn show(&mut self, profile: &Profile, [x, y]: [i32; 2], target: HWND) -> io::Result<()> {
         let center = [x + profile.offset_x, y + profile.offset_y];
         let has_new_shape = self.last_visual.as_ref().is_none_or(|last| {
             last.shape != profile.shape
@@ -291,12 +298,48 @@ impl Overlay {
             overlay_pixels(profile, bits);
             self.last_visual = Some(profile.clone());
         }
-        if !has_new_shape && self.center == Some(center) {
-            return Ok(());
+        if has_new_shape || self.center != Some(center) {
+            self.upload(center)?;
         }
-        self.upload(center)?;
+        self.keep_above(target)?;
         self.center = Some(center);
         Ok(())
+    }
+
+    fn keep_above(&mut self, target: HWND) -> io::Result<()> {
+        let now = Instant::now();
+        let is_hidden = self.center.is_none();
+        if !is_hidden
+            && (target.is_null() || (target == self.last_target && now < self.next_order_check))
+        {
+            return Ok(());
+        }
+        self.last_target = target;
+        self.next_order_check = now + Z_ORDER_CHECK_INTERVAL;
+        if !is_hidden && !self.is_behind(target) {
+            return Ok(());
+        }
+        // Reordenar solo la mira cuando haga falta, conservando el foco del juego.
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW;
+        if unsafe { SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    fn is_behind(&self, target: HWND) -> bool {
+        let mut window = self.hwnd;
+        // Limitar el recorrido porque otras apps pueden reordenar sus ventanas al mismo tiempo.
+        for _ in 0..Z_ORDER_WINDOW_LIMIT {
+            window = unsafe { GetWindow(window, GW_HWNDPREV) };
+            if window.is_null() {
+                break;
+            }
+            if window == target {
+                return true;
+            }
+        }
+        false
     }
 
     fn upload(&self, center: [i32; 2]) -> io::Result<()> {
@@ -332,9 +375,6 @@ impl Overlay {
             {
                 return Err(io::Error::last_os_error());
             }
-            if self.center.is_none() {
-                ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
-            }
         }
         Ok(())
     }
@@ -366,6 +406,76 @@ impl Drop for Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ptr::null;
+    use std::thread;
+    use windows_sys::Win32::System::StationsAndDesktops::*;
+
+    fn test_target() -> HWND {
+        let target = window(
+            "MiraLibreTestTarget",
+            "Ventana de prueba",
+            WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+            Some(DefWindowProcW),
+        )
+        .unwrap();
+        assert_ne!(
+            unsafe {
+                SetWindowPos(
+                    target,
+                    HWND_TOPMOST,
+                    0,
+                    0,
+                    320,
+                    240,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+            },
+            0
+        );
+        target
+    }
+
+    #[test]
+    fn recupera_el_orden_de_la_mira_al_reabrir_la_ventana() {
+        let name = format!("MiraLibreTest-{}\0", uuid::Uuid::new_v4());
+        let name: Vec<u16> = name.encode_utf16().collect();
+        let access = DESKTOP_CREATEWINDOW | DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS;
+        // El escritorio de prueba permanece fuera de la sesión de pantalla del usuario.
+        let desktop = unsafe { CreateDesktopW(name.as_ptr(), null(), null(), 0, access, null()) };
+        assert!(!desktop.is_null(), "{}", io::Error::last_os_error());
+        let handle = desktop as usize;
+        let result = thread::spawn(move || {
+            assert_ne!(unsafe { SetThreadDesktop(handle as HDESK) }, 0);
+            let mut overlay = Overlay::new().unwrap();
+            let profile = Profile::default();
+            let center = [160, 120];
+            let target = test_target();
+            overlay.show(&profile, center, target).unwrap();
+            assert_ne!(unsafe { IsWindowVisible(overlay.hwnd) }, 0);
+            assert_eq!(unsafe { GetWindow(target, GW_HWNDPREV) }, overlay.hwnd);
+
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            assert_ne!(
+                unsafe { SetWindowPos(target, HWND_TOPMOST, 0, 0, 0, 0, flags) },
+                0
+            );
+            assert!(overlay.is_behind(target));
+            overlay.next_order_check = Instant::now();
+            overlay.show(&profile, center, target).unwrap();
+            assert_eq!(unsafe { GetWindow(target, GW_HWNDPREV) }, overlay.hwnd);
+
+            overlay.hide();
+            assert_eq!(unsafe { IsWindowVisible(overlay.hwnd) }, 0);
+            unsafe { DestroyWindow(target) };
+            let reopened = test_target();
+            overlay.show(&profile, center, reopened).unwrap();
+            assert_eq!(unsafe { GetWindow(reopened, GW_HWNDPREV) }, overlay.hwnd);
+            unsafe { DestroyWindow(reopened) };
+        })
+        .join();
+        assert_ne!(unsafe { CloseDesktop(desktop) }, 0);
+        result.unwrap();
+    }
 
     #[test]
     fn centro_y_canal_alfa_respetan_opacidad_y_color() {
